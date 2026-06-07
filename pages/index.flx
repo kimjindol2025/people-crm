@@ -1,8 +1,91 @@
-; pages/index.flx — 홈 페이지
+; pages/index.flx — 홈 대시보드
+
+(load "pages/people/_db.flx")
+(people-init)
+
 (defn render [req]
-  (layout-html "홈"
-    (str
-      "<h1>people-crm</h1>"
-      "<p>FL-Front에 오신 것을 환영합니다.</p>"
-      "<a href='/login'>로그인</a>")
-    req))
+  (let [total    (people-count-all)
+        overdues (people-overdue)
+        recents  (people-recent-activities 5)]
+    (layout-html "People CRM"
+      (h "div" {}
+        (str
+          ; 히어로
+          (h "div" {:style "background:linear-gradient(135deg,#6366f1,#8b5cf6);color:white;border-radius:20px;padding:32px 28px;margin-bottom:24px;text-align:center"}
+            (str
+              (h "div" {:style "font-size:3rem;margin-bottom:8px"} "🧑")
+              (h "h1" {:style "font-size:1.8rem;font-weight:800;margin:0 0 6px"} "People CRM")
+              (h "p" {:style "opacity:.85;margin:0;font-size:.95rem"} "사람을 프로젝트처럼 관리하세요")))
+
+          ; 통계 카드
+          (h "div" {:style "display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:24px"}
+            (str
+              (h "a" {:href "/people"
+                      :style "background:white;border-radius:14px;padding:18px;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.06);text-decoration:none;display:block"}
+                (str
+                  (h "div" {:style "font-size:1.8rem;font-weight:800;color:#6366f1"} (str total))
+                  (h "div" {:style "font-size:.8rem;color:#9ca3af;margin-top:4px"} "총 인원")))
+              (h "a" {:href "/remind"
+                      :style (str "background:white;border-radius:14px;padding:18px;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.06);text-decoration:none;display:block"
+                                  (if (> (length overdues) 0) ";border:2px solid #fed7aa" ""))}
+                (str
+                  (h "div" {:style (str "font-size:1.8rem;font-weight:800;"
+                                        (if (> (length overdues) 0) "color:#ea580c" "color:#16a34a"))}
+                    (str (length overdues)))
+                  (h "div" {:style "font-size:.8rem;color:#9ca3af;margin-top:4px"} "연락 필요")))
+              (h "div" {:style "background:white;border-radius:14px;padding:18px;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.06)"}
+                (str
+                  (h "div" {:style "font-size:1.8rem;font-weight:800;color:#0891b2"} (str (length recents)))
+                  (h "div" {:style "font-size:.8rem;color:#9ca3af;margin-top:4px"} "최근 활동")))))
+
+          ; 연락 필요 알림
+          (when (> (length overdues) 0)
+            (h "div" {:style "background:#fff7ed;border:1px solid #fed7aa;border-radius:14px;padding:16px 20px;margin-bottom:20px"}
+              (str
+                (h "div" {:style "font-weight:700;font-size:.9rem;color:#c2410c;margin-bottom:10px"}
+                  (str "⚠️  " (length overdues) "명과 연락이 끊겼습니다"))
+                (arr-join
+                  (map (fn [pp]
+                         (h "div" {:style "display:flex;align-items:center;gap:10px;padding:5px 0"}
+                           (str
+                             (h "div" {:style "width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg,#6366f1,#8b5cf6);display:flex;align-items:center;justify-content:center;color:white;font-weight:700;font-size:.8rem;flex-shrink:0"}
+                               (str-slice (get pp "name") 0 1))
+                             (h "span" {:style "flex:1;font-size:.86rem;color:#374151"} (get pp "name"))
+                             (h "a" {:href (str "/people/" (get pp "id"))
+                                     :style "font-size:.76rem;color:#6366f1;text-decoration:none"} "보기"))))
+                       overdues)
+                  "")
+                (h "a" {:href "/remind"
+                        :style "display:inline-block;margin-top:10px;padding:7px 16px;background:#ea580c;color:white;border-radius:8px;text-decoration:none;font-size:.82rem;font-weight:600"}
+                  "리마인더 열기"))))
+
+          ; 최근 활동
+          (when (> (length recents) 0)
+            (h "div" {:style "background:white;border-radius:16px;padding:18px 20px;box-shadow:0 2px 8px rgba(0,0,0,.06)"}
+              (str
+                (h "h2" {:style "font-size:.95rem;font-weight:700;margin:0 0 12px"} "최근 활동")
+                (arr-join
+                  (map (fn [arow]
+                         (h "div" {:style "display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #f1f5f9"}
+                           (str
+                             (h "div" {:style "width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,#6366f1,#8b5cf6);display:flex;align-items:center;justify-content:center;color:white;font-weight:700;font-size:.78rem;flex-shrink:0"}
+                               (str-slice (or (get arow "person_name") "?") 0 1))
+                             (h "div" {:style "flex:1;min-width:0"}
+                               (str
+                                 (h "div" {:style "font-size:.84rem;font-weight:600"} (or (get arow "person_name") ""))
+                                 (h "div" {:style "font-size:.77rem;color:#6b7280;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"}
+                                   (html-escape (or (get arow "content") "")))))
+                             (h "div" {:style "font-size:.74rem;color:#9ca3af;flex-shrink:0"} (or (get arow "log_date") "")))))
+                       recents)
+                  ""))))
+
+          ; 빈 상태
+          (when (= total 0)
+            (h "div" {:style "text-align:center;padding:48px;background:white;border-radius:16px;box-shadow:0 2px 8px rgba(0,0,0,.06)"}
+              (str
+                (h "div" {:style "font-size:3rem;margin-bottom:12px"} "👋")
+                (h "p" {:style "font-size:.95rem;font-weight:600;margin:0 0 16px;color:#374151"} "첫 번째 사람을 추가해 보세요!")
+                (h "a" {:href "/people"
+                        :style "display:inline-block;padding:10px 24px;background:#6366f1;color:white;border-radius:10px;text-decoration:none;font-weight:700"}
+                  "사람 추가하기"))))))
+      req)))

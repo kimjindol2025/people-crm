@@ -1,0 +1,84 @@
+; pages/remind.flx — 연락주기 대시보드
+; GET  /remind → 오버듀 목록
+; POST /remind → action: quick-log
+
+(load "pages/people/_db.flx")
+(people-init)
+
+(defn render [req]
+  (let [overdues (people-overdue)]
+    (layout-html "⚠️ 리마인더"
+      (h "div" {}
+        (str
+          ; 헤더 배너
+          (h "div" {:style (str "border-radius:16px;padding:22px 24px;text-align:center;margin-bottom:20px;"
+                                (if (= (length overdues) 0)
+                                  "background:linear-gradient(135deg,#16a34a,#22c55e);color:white"
+                                  "background:linear-gradient(135deg,#ea580c,#f97316);color:white"))}
+            (str
+              (h "div" {:style "font-size:2rem;margin-bottom:6px"}
+                (if (= (length overdues) 0) "🎉" "⚠️"))
+              (h "h1" {:style "font-size:1.3rem;font-weight:800;margin:0 0 4px"}
+                (if (= (length overdues) 0)
+                  "모두 연락했어요!"
+                  (str (length overdues) "명과 연락이 끊겼습니다")))
+              (h "p" {:style "opacity:.85;margin:0;font-size:.85rem"}
+                (if (= (length overdues) 0)
+                  "연락 주기가 설정된 모든 분과 최근에 연락했습니다."
+                  "오늘 연락 버튼으로 빠르게 기록하세요."))))
+
+          ; 목록
+          (if (= (length overdues) 0)
+            (h "div" {:style "text-align:center;padding:40px;background:white;border-radius:16px;box-shadow:0 2px 8px rgba(0,0,0,.06)"}
+              (str
+                (h "p" {:style "margin:0 0 16px;font-size:.95rem;font-weight:600;color:#374151"} "연락 주기를 모두 지켰습니다!")
+                (h "a" {:href "/people" :style "display:inline-block;padding:8px 20px;background:#6366f1;color:white;border-radius:8px;text-decoration:none;font-size:.85rem"}
+                  "사람들 보기")))
+            (h "div" {:style "display:flex;flex-direction:column;gap:10px"}
+              (map
+                (fn [pp]
+                  (let [ds        (get pp "days_since")
+                        rd        (get pp "remind_days")
+                        over-days (if (= ds 9999) 0 (- ds rd))
+                        urgency   (cond (> over-days 30) "#dc2626"
+                                        (> over-days 7)  "#d97706"
+                                        true             "#059669")]
+                    (h "div" {:style "background:white;border-radius:14px;padding:14px 18px;box-shadow:0 2px 6px rgba(0,0,0,.06)"}
+                      (h "div" {:style "display:flex;align-items:center;gap:12px"}
+                        (str
+                          (h "div" {:style "width:44px;height:44px;border-radius:50%;background:linear-gradient(135deg,#6366f1,#8b5cf6);display:flex;align-items:center;justify-content:center;color:white;font-weight:800;font-size:1.05rem;flex-shrink:0"}
+                            (str-slice (get pp "name") 0 1))
+                          (h "div" {:style "flex:1;min-width:0"}
+                            (str
+                              (h "div" {:style "font-weight:700;font-size:.93rem"} (get pp "name"))
+                              (h "div" {:style "font-size:.8rem;color:#6b7280"}
+                                (str
+                                  (if (not (= (or (get pp "job_title") "") "")) (str (get pp "job_title") " · ") "")
+                                  (or (get pp "company") "")))
+                              (h "div" {:style (str "font-size:.78rem;font-weight:600;margin-top:3px;color:" urgency)}
+                                (str
+                                  (if (= ds 9999) "한 번도 연락하지 않음" (str ds "일 전 연락"))
+                                  "  (주기: " rd "일)"))))
+                          (h "div" {:style "display:flex;flex-direction:column;gap:5px;flex-shrink:0"}
+                            (str
+                              (h "form" {:method "POST"}
+                                (str
+                                  (h! "input" {:type "hidden" :name "action" :value "quick-log"})
+                                  (h! "input" {:type "hidden" :name "person_id" :value (str (get pp "id"))})
+                                  (h "button" {:type "submit"
+                                               :style "padding:6px 13px;background:#0891b2;color:white;border:none;border-radius:8px;font-size:.78rem;font-weight:600;cursor:pointer;white-space:nowrap"}
+                                    "✓ 오늘 연락")))
+                              (h "a" {:href (str "/people/" (get pp "id"))
+                                      :style "padding:6px 13px;border:1px solid #e5e7eb;border-radius:8px;font-size:.78rem;color:#374151;text-decoration:none;text-align:center"}
+                                "상세"))))))))
+                overdues)))))
+      req)))
+
+(defn render_post [req]
+  (let [action (form-get req "action")]
+    (if (= action "quick-log")
+      (let [pid (form-get req "person_id")]
+        (when (not (= pid nil))
+          (people-add-activity pid "" "연락함"))
+        (server-redirect "/remind"))
+      (server-redirect "/remind"))))

@@ -136,6 +136,10 @@ python3 /home/kimjin/freelang-v11/scripts/check-parens.py pages/mypage.flx
 | 경로 | 파일 |
 |------|------|
 | `/` | pages/index.flx |
+| `/people/api` | pages/people/api.flx |
+| `/people` | pages/people/index.flx |
+| `/remind` | pages/remind.flx |
+| `/people/:id` | pages/people/[id].flx |
 
 ## 네이밍 규칙
 

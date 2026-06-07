@@ -1,0 +1,231 @@
+; pages/people/[id].flx — 사람 상세 + 타임라인
+; GET  /people/:id
+; POST /people/:id  (action: update | add-activity | del-activity | save-remind)
+
+(load "pages/people/_db.flx")
+(people-init)
+
+(defn activity-row [arow]
+  (h "div" {:style "display:flex;align-items:flex-start;gap:10px;padding:9px 0;border-bottom:1px solid #f1f5f9"}
+    (str
+      (h "div" {:style "font-size:.78rem;color:#0891b2;font-weight:600;white-space:nowrap;min-width:88px"}
+        (get arow "log_date"))
+      (h "div" {:style "flex:1;font-size:.88rem;color:#374151;white-space:pre-wrap"}
+        (html-escape (get arow "content")))
+      (h "form" {:method "POST" :style "margin:0"}
+        (str
+          (h! "input" {:type "hidden" :name "action" :value "del-activity"})
+          (h! "input" {:type "hidden" :name "activity_id" :value (str (get arow "id"))})
+          (h "button" {:type "submit" :title "삭제"
+                       :style "background:none;border:none;color:#cbd5e1;cursor:pointer;font-size:1rem"}
+            "×"))))))
+
+(defn render-timeline [acts]
+  (if (= (length acts) 0)
+    (h "div" {:style "text-align:center;padding:20px;color:#cbd5e1;font-size:.85rem"} "기록된 활동이 없습니다")
+    (let [grouped (reduce
+                    (fn [acc arow]
+                      (let [dt (or (get arow "log_date") "")
+                            ym (if (> (length dt) 6) (str-slice dt 0 7) dt)
+                            ex (get acc ym)]
+                        (if ex (assoc acc ym (conj ex arow))
+                               (assoc acc ym [arow]))))
+                    {}
+                    acts)]
+      (h "div" {}
+        (arr-join
+          (map (fn [k]
+                 (h "div" {:style "margin-bottom:6px"}
+                   (str
+                     (h "div" {:style "font-size:.75rem;font-weight:700;color:#9ca3af;padding:5px 0;border-bottom:1px solid #e5e7eb;margin-bottom:3px"} k)
+                     (arr-join (map activity-row (get grouped k)) ""))))
+               (reverse (sort (js-keys grouped))))
+          "")))))
+
+(defn render [req]
+  (let [id  (server-req-param req "id")
+        pp  (people-by-id id)]
+    (if (= pp nil)
+      (server-redirect "/people")
+      (let [acts        (people-activities-by-person id)
+            job-title   (or (get pp "job_title") "")
+            tags-val    (or (get pp "tags") "")
+            met-at      (or (get pp "met_at") "")
+            remind-val  (str (or (get pp "remind_days") 0))
+            linked      (or (get pp "linked_url") "")
+            last-c      (or (get pp "last_contact_at") "")]
+        (layout-html (get pp "name")
+          (h "div" {}
+            (str
+              ; 브레드크럼
+              (h "div" {:style "display:flex;align-items:center;gap:10px;margin-bottom:20px"}
+                (str
+                  (h "a" {:href "/people" :style "color:#6366f1;text-decoration:none;font-size:.9rem"} "← 사람들")
+                  (h "span" {:style "color:#d1d5db"} "/")
+                  (h "span" {:style "font-size:.9rem;font-weight:600"} (get pp "name"))))
+
+              ; 사람 카드
+              (h "div" {:style "background:white;border-radius:16px;padding:22px;box-shadow:0 2px 8px rgba(0,0,0,.08);margin-bottom:14px"}
+                (str
+                  ; 헤더
+                  (h "div" {:style "display:flex;gap:14px;align-items:flex-start;margin-bottom:14px"}
+                    (str
+                      (h "div" {:style "width:56px;height:56px;border-radius:50%;background:linear-gradient(135deg,#6366f1,#8b5cf6);display:flex;align-items:center;justify-content:center;color:white;font-weight:800;font-size:1.4rem;flex-shrink:0"}
+                        (str-slice (get pp "name") 0 1))
+                      (h "div" {:style "flex:1"}
+                        (str
+                          (h "h1" {:style "font-size:1.2rem;font-weight:800;margin:0 0 2px"} (get pp "name"))
+                          (when (not (= job-title ""))
+                            (h "div" {:style "font-size:.85rem;color:#6b7280"} job-title))
+                          (when (not (= (or (get pp "company") "") ""))
+                            (h "div" {:style "font-size:.82rem;color:#9ca3af"} (get pp "company")))
+                          (when (not (= met-at ""))
+                            (h "div" {:style "font-size:.78rem;color:#9ca3af;margin-top:3px"} (str "📍 " met-at)))
+                          (when (not (= last-c ""))
+                            (h "div" {:style "font-size:.78rem;color:#0891b2;margin-top:2px"} (str "🕐 " last-c)))
+                          (when (not (= linked ""))
+                            (h "a" {:href linked :target "_blank" :style "font-size:.78rem;color:#6366f1;display:block;margin-top:2px"} "🔗 프로필"))))))
+                  ; 태그
+                  (when (not (= tags-val ""))
+                    (h "div" {:style "display:flex;flex-wrap:wrap;gap:4px;margin-bottom:12px"}
+                      (arr-join
+                        (map (fn [tg]
+                               (when (not (= (str-trim tg) ""))
+                                 (h "span" {:style "font-size:.75rem;background:#ede9fe;color:#6d28d9;padding:2px 8px;border-radius:12px"}
+                                   (str "#" (str-trim tg)))))
+                             (str-split tags-val ","))
+                        "")))
+                  ; 연락 주기
+                  (h "div" {:style "display:flex;align-items:center;gap:8px;padding:9px 12px;background:#f8fafc;border-radius:10px"}
+                    (str
+                      (h "span" {:style "font-size:.83rem;color:#6b7280;flex:1"} "연락 주기")
+                      (h "form" {:method "POST" :style "display:flex;align-items:center;gap:6px"}
+                        (str
+                          (h! "input" {:type "hidden" :name "action" :value "save-remind"})
+                          (h "select" {:name "remind_days"
+                                       :style "padding:5px 10px;border:1px solid #d1d5db;border-radius:8px;font-size:.83rem;background:white"}
+                            (arr-join
+                              (map (fn [opt]
+                                     (let [vv (get opt "v") ll (get opt "l")]
+                                       (if (= vv remind-val)
+                                         (str "<option value='" vv "' selected>" ll "</option>")
+                                         (str "<option value='" vv "'>" ll "</option>"))))
+                                   [{"v" "0" "l" "없음"} {"v" "7" "l" "7일"} {"v" "14" "l" "14일"}
+                                    {"v" "30" "l" "30일"} {"v" "60" "l" "60일"} {"v" "90" "l" "90일"}])
+                              ""))
+                          (h "button" {:type "submit"
+                                       :style "padding:5px 12px;background:#6366f1;color:white;border:none;border-radius:8px;font-size:.8rem;cursor:pointer"}
+                            "저장")))))))
+
+              ; 편집 (접힘)
+              (h "details" {:style "background:white;border-radius:16px;box-shadow:0 2px 8px rgba(0,0,0,.08);margin-bottom:14px"}
+                (str
+                  (h "summary" {:style "padding:14px 20px;cursor:pointer;font-weight:700;font-size:.9rem"} "✏️ 정보 편집")
+                  (h "div" {:style "padding:0 20px 20px"}
+                    (h "form" {:method "POST" :style "display:flex;flex-direction:column;gap:10px"}
+                      (str
+                        (h! "input" {:type "hidden" :name "action" :value "update"})
+                        (h "div" {:style "display:grid;grid-template-columns:1fr 1fr;gap:9px"}
+                          (str
+                            (h "div" {}
+                              (str (h "label" {:style "font-size:.75rem;color:#6b7280;display:block;margin-bottom:3px"} "이름 *")
+                                   (h! "input" {:type "text" :name "name" :value (get pp "name") :required "true"
+                                                :style "width:100%;padding:7px 10px;border:1px solid #d1d5db;border-radius:8px;font-size:.88rem"})))
+                            (h "div" {}
+                              (str (h "label" {:style "font-size:.75rem;color:#6b7280;display:block;margin-bottom:3px"} "직함")
+                                   (h! "input" {:type "text" :name "job_title" :value job-title
+                                                :style "width:100%;padding:7px 10px;border:1px solid #d1d5db;border-radius:8px;font-size:.88rem"})))))
+                        (h "div" {:style "display:grid;grid-template-columns:1fr 1fr;gap:9px"}
+                          (str
+                            (h "div" {}
+                              (str (h "label" {:style "font-size:.75rem;color:#6b7280;display:block;margin-bottom:3px"} "회사")
+                                   (h! "input" {:type "text" :name "company" :value (or (get pp "company") "")
+                                                :style "width:100%;padding:7px 10px;border:1px solid #d1d5db;border-radius:8px;font-size:.88rem"})))
+                            (h "div" {}
+                              (str (h "label" {:style "font-size:.75rem;color:#6b7280;display:block;margin-bottom:3px"} "전화")
+                                   (h! "input" {:type "tel" :name "phone" :value (or (get pp "phone") "")
+                                                :style "width:100%;padding:7px 10px;border:1px solid #d1d5db;border-radius:8px;font-size:.88rem"})))))
+                        (h "div" {}
+                          (str (h "label" {:style "font-size:.75rem;color:#6b7280;display:block;margin-bottom:3px"} "태그")
+                               (h! "input" {:type "text" :name "tags" :value tags-val :placeholder "개발자,부산"
+                                            :style "width:100%;padding:7px 10px;border:1px solid #d1d5db;border-radius:8px;font-size:.88rem"})))
+                        (h "div" {:style "display:grid;grid-template-columns:1fr 1fr;gap:9px"}
+                          (str
+                            (h "div" {}
+                              (str (h "label" {:style "font-size:.75rem;color:#6b7280;display:block;margin-bottom:3px"} "만난 곳")
+                                   (h! "input" {:type "text" :name "met_at" :value met-at
+                                                :style "width:100%;padding:7px 10px;border:1px solid #d1d5db;border-radius:8px;font-size:.88rem"})))
+                            (h "div" {}
+                              (str (h "label" {:style "font-size:.75rem;color:#6b7280;display:block;margin-bottom:3px"} "링크")
+                                   (h! "input" {:type "url" :name "linked_url" :value linked
+                                                :style "width:100%;padding:7px 10px;border:1px solid #d1d5db;border-radius:8px;font-size:.88rem"})))))
+                        (h "div" {}
+                          (str (h "label" {:style "font-size:.75rem;color:#6b7280;display:block;margin-bottom:3px"} "메모")
+                               (h "textarea" {:name "memo" :rows "2"
+                                              :style "width:100%;padding:7px 10px;border:1px solid #d1d5db;border-radius:8px;font-size:.88rem;resize:none"}
+                                 (or (get pp "memo") ""))))
+                        (h! "input" {:type "hidden" :name "remind_days" :value remind-val})
+                        (h! "input" {:type "hidden" :name "group_name" :value (or (get pp "group_name") "일반")})
+                        (h "button" {:type "submit"
+                                     :style "background:#6366f1;color:white;border:none;border-radius:8px;padding:9px 18px;font-weight:700;cursor:pointer"}
+                          "저장"))))))
+
+              ; 활동 타임라인
+              (h "div" {:style "background:white;border-radius:16px;padding:20px 22px;box-shadow:0 2px 8px rgba(0,0,0,.08)"}
+                (str
+                  (h "h2" {:style "font-size:.95rem;font-weight:700;margin:0 0 3px"} "활동 타임라인")
+                  (h "p" {:style "font-size:.75rem;color:#9ca3af;margin:0 0 12px"} "기록 시 마지막 연락일 자동 갱신")
+                  (h "form" {:method "POST" :style "display:flex;gap:7px;margin-bottom:14px"}
+                    (str
+                      (h! "input" {:type "hidden" :name "action" :value "add-activity"})
+                      (h! "input" {:type "date" :name "log_date"
+                                   :style "padding:8px 10px;border:1px solid #d1d5db;border-radius:8px;font-size:.83rem"})
+                      (h! "input" {:type "text" :name "content" :placeholder "예: 전화 통화" :required "true"
+                                   :style "flex:1;padding:8px 10px;border:1px solid #d1d5db;border-radius:8px;font-size:.88rem;min-width:0"})
+                      (h "button" {:type "submit"
+                                   :style "background:#0891b2;color:white;border:none;border-radius:8px;padding:8px 14px;font-weight:600;cursor:pointer;white-space:nowrap"}
+                        "기록")))
+                  (render-timeline acts)))))
+          req)))))
+
+(defn render_post [req]
+  (let [id     (server-req-param req "id")
+        pp     (people-by-id id)
+        action (form-get req "action")]
+    (if (= pp nil)
+      (server-redirect "/people")
+      (cond
+        (= action "add-activity")
+          (let [dt (form-get req "log_date")
+                ct (form-get req "content")]
+            (when (not (= (str-trim ct) ""))
+              (people-add-activity id dt ct))
+            (server-redirect (str "/people/" id)))
+
+        (= action "del-activity")
+          (do
+            (people-delete-activity (form-get req "activity_id"))
+            (server-redirect (str "/people/" id)))
+
+        (= action "save-remind")
+          (do
+            (people-save-remind id (or (form-get req "remind_days") "0"))
+            (server-redirect (str "/people/" id)))
+
+        true
+          (let [nm          (form-get req "name")
+                phone       (or (form-get req "phone") "")
+                email       (or (form-get req "email") "")
+                company     (or (form-get req "company") "")
+                job-title   (or (form-get req "job_title") "")
+                tags-val    (or (form-get req "tags") "")
+                met-at      (or (form-get req "met_at") "")
+                memo        (or (form-get req "memo") "")
+                group       (or (form-get req "group_name") "일반")
+                remind-days (or (form-get req "remind_days") "0")
+                linked-url  (or (form-get req "linked_url") "")]
+            (if (= (str-trim nm) "")
+              (server-redirect (str "/people/" id))
+              (do
+                (people-update id nm phone email company job-title tags-val met-at memo group remind-days linked-url)
+                (server-redirect (str "/people/" id)))))))))

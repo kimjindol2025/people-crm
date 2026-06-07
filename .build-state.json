@@ -1,12 +1,32 @@
 {
   "ok": true,
-  "time": "2026-06-07T09:29:02.607Z",
-  "elapsed": 440,
+  "time": "2026-06-07T09:52:57.322Z",
+  "elapsed": 894,
   "routes": [
     {
       "route": "/",
       "file": "index.flx",
       "fn": "page_index"
+    },
+    {
+      "route": "/people/api",
+      "file": "api.flx",
+      "fn": "page_people_api"
+    },
+    {
+      "route": "/people",
+      "file": "index.flx",
+      "fn": "page_people_index"
+    },
+    {
+      "route": "/remind",
+      "file": "remind.flx",
+      "fn": "page_remind"
+    },
+    {
+      "route": "/people/:id",
+      "file": "[id].flx",
+      "fn": "page_people_id"
     }
   ],
   "helpers": [
@@ -20,6 +40,20 @@
   "issues": [
     {
       "level": "warn",
+      "check": "undefined-fn",
+      "file": "[id].flx",
+      "line": 31,
+      "message": "'conj' 정의 없음"
+    },
+    {
+      "level": "warn",
+      "check": "undefined-fn",
+      "file": "[id].flx",
+      "line": 42,
+      "message": "'js-keys' 정의 없음"
+    },
+    {
+      "level": "warn",
       "check": "global-shadow",
       "file": "_charts.flx",
       "line": 6,
@@ -31,6 +65,13 @@
       "file": "_charts.flx",
       "line": 37,
       "message": "파라미터 'h' 가 전역 헬퍼 'h' 를 가림 — 1글자 변수명 금지"
+    },
+    {
+      "level": "warn",
+      "check": "route-shadow",
+      "file": "[id].flx",
+      "line": 0,
+      "message": "동적 '/people/:id' 가 정적 '/people/api' 를 가로챌 수 있음 — 정적 우선 등록 확인"
     },
     {
       "level": "warn",
@@ -55,6 +96,10 @@
     }
   ],
   "sourceMap": {
-    "928-944": "pages/index.flx"
+    "928-1142": "pages/index.flx",
+    "1145-1211": "pages/people/api.flx",
+    "1214-1233": "pages/people/index.flx",
+    "1236-1325": "pages/remind.flx",
+    "1328-1577": "pages/people/[id].flx"
   }
 }
