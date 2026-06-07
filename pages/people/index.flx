@@ -63,8 +63,9 @@
                                       (arr-join (map (fn [pp] (or (get pp "tags") "")) @people) ",")
                                       ","))))))]
 
-    (fetch! "/people/api" (fn [res] (reset! people (get res "people"))))
-    (load-overdue)
+    (fetch! "/people/api" (fn [res]
+                            (reset! people (get res "people"))
+                            (load-overdue)))
 
     (if (= @people nil)
       (h "div" {:style "text-align:center;padding:60px;color:#9ca3af"} "로딩 중…")
