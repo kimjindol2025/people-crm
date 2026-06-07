@@ -1,0 +1,61 @@
+; pages/people/api.flx — JSON API
+; GET  /people/api          → {people:[]}
+; GET  /people/api?q=검색어  → 검색 결과
+; GET  /people/api?overdue=1 → {overdue:[]}
+; POST /people/api           → action: add | delete | save-remind
+
+(load "pages/people/_db.flx")
+(people-init)
+
+(defn render [req]
+  (let [q       (server-req-query req "q")
+        overdue (server-req-query req "overdue")]
+    (cond
+      (= overdue "1")
+        (server-json {"overdue" (people-overdue)})
+      (and q (not (= (str-trim q) "")))
+        (server-json {"people" (people-search q)})
+      true
+        (server-json {"people" (people-all)}))))
+
+(defn render_post [req]
+  (let [body   (get req "body")
+        action (or (get body "action") "")]
+    (cond
+      (= action "add")
+        (let [name        (or (get body "name") "")
+              phone       (or (get body "phone") "")
+              email       (or (get body "email") "")
+              company     (or (get body "company") "")
+              job-title   (or (get body "job_title") "")
+              tags        (or (get body "tags") "")
+              met-at      (or (get body "met_at") "")
+              memo        (or (get body "memo") "")
+              group       (or (get body "group") "일반")
+              remind-days (or (get body "remind_days") "0")
+              linked-url  (or (get body "linked_url") "")]
+          (if (= (str-trim name) "")
+            (server-json {"ok" false "error" "이름 필요"} 400)
+            (do
+              (people-add name phone email company job-title tags met-at memo group remind-days linked-url)
+              (server-json {"ok" true "people" (people-all)}))))
+
+      (= action "delete")
+        (let [id (get body "id")]
+          (if (= id nil)
+            (server-json {"ok" false "error" "id 필요"} 400)
+            (do
+              (people-delete id)
+              (server-json {"ok" true "people" (people-all)}))))
+
+      (= action "save-remind")
+        (let [id          (get body "id")
+              remind-days (or (get body "remind_days") "0")]
+          (if (= id nil)
+            (server-json {"ok" false "error" "id 필요"} 400)
+            (do
+              (people-save-remind id remind-days)
+              (server-json {"ok" true}))))
+
+      true
+        (server-json {"ok" false "error" (str "unknown: " action)} 400))))
