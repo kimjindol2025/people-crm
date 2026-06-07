@@ -1,0 +1,120 @@
+; pages/people/_db.flx — 인맥관리 DB
+; 외부 주소록·통화 로그 자동 수집 없음. 사용자 직접 입력만.
+(ns people)
+
+(define PEOPLE-DB {:type "sqlite" :path "data/people.db"})
+
+(defn init []
+  (do
+    (db-exec PEOPLE-DB
+      "CREATE TABLE IF NOT EXISTS people (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        phone TEXT DEFAULT '',
+        email TEXT DEFAULT '',
+        company TEXT DEFAULT '',
+        job_title TEXT DEFAULT '',
+        tags TEXT DEFAULT '',
+        met_at TEXT DEFAULT '',
+        memo TEXT DEFAULT '',
+        group_name TEXT DEFAULT '일반',
+        remind_days INTEGER DEFAULT 0,
+        last_contact_at TEXT DEFAULT '',
+        linked_url TEXT DEFAULT '',
+        created_at TEXT DEFAULT (datetime('now','localtime'))
+      )" [])
+    (db-exec PEOPLE-DB
+      "CREATE TABLE IF NOT EXISTS activities (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        person_id INTEGER NOT NULL,
+        log_date TEXT DEFAULT (date('now','localtime')),
+        content TEXT NOT NULL,
+        created_at TEXT DEFAULT (datetime('now','localtime'))
+      )" [])))
+
+; ── 사람 ────────────────────────────────────────────────────────
+(defn all []
+  (db-query PEOPLE-DB "SELECT * FROM people ORDER BY name ASC" []))
+
+(defn search [q]
+  (db-query PEOPLE-DB
+    "SELECT * FROM people WHERE name LIKE ? OR phone LIKE ? OR email LIKE ?
+     OR company LIKE ? OR job_title LIKE ? OR tags LIKE ? ORDER BY name ASC"
+    [(str "%" q "%") (str "%" q "%") (str "%" q "%")
+     (str "%" q "%") (str "%" q "%") (str "%" q "%")]))
+
+(defn by-id [id]
+  (let [rows (db-query PEOPLE-DB "SELECT * FROM people WHERE id=?" [(str-to-num id)])]
+    (if (> (length rows) 0) (get rows 0) nil)))
+
+(defn add [name phone email company job-title tags met-at memo group-name remind-days linked-url]
+  (db-exec PEOPLE-DB
+    "INSERT INTO people (name,phone,email,company,job_title,tags,met_at,memo,group_name,remind_days,linked_url)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?)"
+    [name phone email company job-title tags met-at memo group-name (str-to-num remind-days) linked-url]))
+
+(defn update [id name phone email company job-title tags met-at memo group-name remind-days linked-url]
+  (db-exec PEOPLE-DB
+    "UPDATE people SET name=?,phone=?,email=?,company=?,job_title=?,tags=?,
+     met_at=?,memo=?,group_name=?,remind_days=?,linked_url=? WHERE id=?"
+    [name phone email company job-title tags met-at memo group-name (str-to-num remind-days) linked-url (str-to-num id)]))
+
+(defn delete [id]
+  (do
+    (db-exec PEOPLE-DB "DELETE FROM activities WHERE person_id=?" [(str-to-num id)])
+    (db-exec PEOPLE-DB "DELETE FROM people WHERE id=?" [(str-to-num id)])))
+
+(defn update-last-contact [person-id]
+  (db-exec PEOPLE-DB
+    "UPDATE people SET last_contact_at=date('now','localtime') WHERE id=?"
+    [(str-to-num person-id)]))
+
+(defn save-remind [person-id remind-days]
+  (db-exec PEOPLE-DB
+    "UPDATE people SET remind_days=? WHERE id=?"
+    [(str-to-num remind-days) (str-to-num person-id)]))
+
+(defn overdue []
+  (db-query PEOPLE-DB
+    "SELECT *,
+       CASE
+         WHEN last_contact_at='' THEN 9999
+         ELSE CAST(julianday('now','localtime') - julianday(last_contact_at) AS INTEGER)
+       END AS days_since
+     FROM people
+     WHERE remind_days > 0
+       AND (last_contact_at='' OR
+            CAST(julianday('now','localtime') - julianday(last_contact_at) AS INTEGER) >= remind_days)
+     ORDER BY days_since DESC"
+    []))
+
+(defn count-all []
+  (let [rows (db-query PEOPLE-DB "SELECT COUNT(*) AS cnt FROM people" [])]
+    (get (get rows 0) "cnt")))
+
+(defn recent-activities [limit]
+  (db-query PEOPLE-DB
+    "SELECT a.*, p.name AS person_name FROM activities a
+     JOIN people p ON a.person_id = p.id
+     ORDER BY a.log_date DESC, a.id DESC LIMIT ?"
+    [(str-to-num limit)]))
+
+; ── 활동 ────────────────────────────────────────────────────────
+(defn activities-by-person [person-id]
+  (db-query PEOPLE-DB
+    "SELECT * FROM activities WHERE person_id=? ORDER BY log_date DESC, id DESC"
+    [(str-to-num person-id)]))
+
+(defn add-activity [person-id log-date content]
+  (do
+    (if (= (str-trim log-date) "")
+      (db-exec PEOPLE-DB
+        "INSERT INTO activities (person_id,content) VALUES (?,?)"
+        [(str-to-num person-id) content])
+      (db-exec PEOPLE-DB
+        "INSERT INTO activities (person_id,log_date,content) VALUES (?,?,?)"
+        [(str-to-num person-id) log-date content]))
+    (update-last-contact person-id)))
+
+(defn delete-activity [id]
+  (db-exec PEOPLE-DB "DELETE FROM activities WHERE id=?" [(str-to-num id)]))

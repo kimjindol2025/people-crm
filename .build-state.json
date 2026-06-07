@@ -1,0 +1,60 @@
+{
+  "ok": true,
+  "time": "2026-06-07T09:29:02.607Z",
+  "elapsed": 440,
+  "routes": [
+    {
+      "route": "/",
+      "file": "index.flx",
+      "fn": "page_index"
+    }
+  ],
+  "helpers": [
+    "_layout.flx",
+    "_db.flx",
+    "_auth.flx",
+    "_error.flx",
+    "_charts.flx"
+  ],
+  "store_keys": [],
+  "issues": [
+    {
+      "level": "warn",
+      "check": "global-shadow",
+      "file": "_charts.flx",
+      "line": 6,
+      "message": "파라미터 'h' 가 전역 헬퍼 'h' 를 가림 — 1글자 변수명 금지"
+    },
+    {
+      "level": "warn",
+      "check": "global-shadow",
+      "file": "_charts.flx",
+      "line": 37,
+      "message": "파라미터 'h' 가 전역 헬퍼 'h' 를 가림 — 1글자 변수명 금지"
+    },
+    {
+      "level": "warn",
+      "check": "str-loop-concat",
+      "file": "_charts.flx",
+      "line": 26,
+      "message": "reduce 내 (str …) 누적 — O(n²) GC 위험, 배열 누적 후 str-join 권장"
+    },
+    {
+      "level": "warn",
+      "check": "str-loop-concat",
+      "file": "_charts.flx",
+      "line": 65,
+      "message": "reduce 내 (str …) 누적 — O(n²) GC 위험, 배열 누적 후 str-join 권장"
+    },
+    {
+      "level": "warn",
+      "check": "str-loop-concat",
+      "file": "_charts.flx",
+      "line": 75,
+      "message": "reduce 내 (str …) 누적 — O(n²) GC 위험, 배열 누적 후 str-join 권장"
+    }
+  ],
+  "sourceMap": {
+    "928-944": "pages/index.flx"
+  }
+}
